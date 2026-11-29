@@ -1,7 +1,14 @@
 """Edge-MASE stage helpers (no models, no downloads)."""
 import numpy as np
 
-from hallu_hierarchy.edge_mase.stage import entropy3, split_sentences, summary_scores, topk_previous
+from hallu_hierarchy.edge_mase.stage import entropy3, random_recall, split_sentences, summary_scores, topk_previous
+
+
+def test_random_recall():
+    r = random_recall(np.array([10, 20]), [1, 5, 10, 20])
+    assert abs(r[1] - (0.1 + 0.05) / 2) < 1e-9
+    assert abs(r[10] - (1.0 + 0.5) / 2) < 1e-9
+    assert r[20] == 1.0
 
 
 def test_split_sentences():

@@ -204,6 +204,7 @@ def test_retrieval(nli: NLI, embs: dict[str, Embedder], max_valid: int, seed: in
     hits = {n: {k: 0 for k in ks} for n in embs}
     mrr = {n: 0.0 for n in embs}
     valid = scanned = 0
+    n_sent: list[int] = []  # sentences each valid passage offers to the index
     t0 = time.time()
     for row in ds:
         if valid >= max_valid or time.time() - t0 > time_limit_s:
@@ -234,6 +235,7 @@ def test_retrieval(nli: NLI, embs: dict[str, Embedder], max_valid: int, seed: in
             continue
         true_idx = cand[int(p.argmax())]
         valid += 1
+        n_sent.append(len(src))
         for name, emb in embs.items():
             e = emb(src + [lie])
             order = np.argsort(-(e[:-1] @ e[-1]), kind="stable")[:10].tolist()
@@ -242,10 +244,21 @@ def test_retrieval(nli: NLI, embs: dict[str, Embedder], max_valid: int, seed: in
                 mrr[name] += 1 / r
                 for k in ks:
                     hits[name][k] += r <= k
+    ns = np.array(n_sent if n_sent else [1])
     return {"valid": valid, "scanned_with_conflict_span": scanned,
             "stopped_by_time": time.time() - t0 > time_limit_s,
             "recall": {n: {k: hits[n][k] / max(valid, 1) for k in ks} for n in embs},
-            "mrr": {n: mrr[n] / max(valid, 1) for n in embs}}
+            "mrr": {n: mrr[n] / max(valid, 1) for n in embs},
+            "n_sentences": {"median": float(np.median(ns)), "mean": float(ns.mean()),
+                            "p25": float(np.percentile(ns, 25)), "p75": float(np.percentile(ns, 75)),
+                            "min": int(ns.min()), "max": int(ns.max())},
+            "random_recall": random_recall(ns, ks)}
+
+
+def random_recall(n_sent: np.ndarray, ks: list[int]) -> dict[int, float]:
+    """Expected recall@k when the k sentences are picked at random: mean over passages of min(k, n) / n."""
+    n = np.asarray(n_sent, dtype=float)
+    return {k: float(np.mean(np.minimum(k, n) / n)) for k in ks}
 
 
 # ------------------------------------------------------------------ test C
@@ -277,13 +290,17 @@ def run(cfg: dict[str, Any], part: Any = None) -> None:
     nli = NLI(device)
     embs = {n: Embedder(n, device) for n in EMBEDDERS}
 
-    ex = test_examples(nli)
-    (out / "nli_examples.json").write_text(json.dumps(ex, indent=1), encoding="utf-8")
+    tests = c.get("tests", ["examples", "detection", "retrieval"])
+    ex, rows, det = [], [], {}
+    if "examples" in tests:
+        ex = test_examples(nli)
+        (out / "nli_examples.json").write_text(json.dumps(ex, indent=1), encoding="utf-8")
     t_ex = time.time() - t0
 
-    rows, det = test_detection(nli, embs["MiniLM"], c["n_docs"], c["k"], c["threshold"], seed)
-    import pandas as pd
-    pd.DataFrame(rows).to_csv(out / "detection_scores.csv", index=False)
+    if "detection" in tests:
+        rows, det = test_detection(nli, embs["MiniLM"], c["n_docs"], c["k"], c["threshold"], seed)
+        import pandas as pd
+        pd.DataFrame(rows).to_csv(out / "detection_scores.csv", index=False)
     t_det = time.time() - t0 - t_ex
 
     ret = test_retrieval(nli, embs, c["max_retrieval"], seed, 60 * c["time_limit_min"])
@@ -293,25 +310,33 @@ def run(cfg: dict[str, Any], part: Any = None) -> None:
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
     if part is not None:
-        part.n = 2 * c["n_docs"]
-        part.hard(len(rows) == 2 * c["n_docs"], f"test A scored {len(rows)} summaries (expected {2 * c['n_docs']})")
+        part.n = ret["valid"]
+        if "detection" in tests:
+            part.hard(len(rows) == 2 * c["n_docs"], f"test A scored {len(rows)} summaries (expected {2 * c['n_docs']})")
         part.hard(ret["valid"] > 0, f"test B: {ret['valid']} valid retrieval samples")
         part.soft(not ret["stopped_by_time"], "test B finished within the time limit"
                   if not ret["stopped_by_time"] else f"test B stopped at the time limit ({ret['valid']} samples)")
-        part.key.append(f"device {device} | examples {t_ex:.0f}s | detection {t_det / 60:.1f} min | "
-                        f"retrieval {t_ret / 60:.1f} min")
-        part.key.append(f"A. detection: {c['n_docs']} HaluEval docs, hallucinated vs right summary, "
-                        f"{det['n_pairs']:,} NLI pairs, multi-sentence summaries {det['multi_sentence_share']:.0%}")
-        part.key.append(f"   {'score':20s} AUROC  recall@{c['threshold']}  false-alarm@{c['threshold']}")
-        for key in ("adj_entropy", "adj_contradiction", "topk_contradiction", "combined"):
-            d = det[key]
-            part.key.append(f"   {key:20s} {d['auroc']:.3f}  {d['recall_at_thr']:6.1%}     {d['false_alarm_at_thr']:6.1%}")
+        part.key.append(f"device {device} | tests {', '.join(tests)} | examples {t_ex:.0f}s | detection "
+                        f"{t_det / 60:.1f} min | retrieval {t_ret / 60:.1f} min")
+        if "detection" in tests:
+            part.key.append(f"A. detection: {c['n_docs']} HaluEval docs, hallucinated vs right summary, "
+                            f"{det['n_pairs']:,} NLI pairs, multi-sentence summaries {det['multi_sentence_share']:.0%}")
+            part.key.append(f"   {'score':20s} AUROC  recall@{c['threshold']}  false-alarm@{c['threshold']}")
+            for key in ("adj_entropy", "adj_contradiction", "topk_contradiction", "combined"):
+                d = det[key]
+                part.key.append(f"   {key:20s} {d['auroc']:.3f}  {d['recall_at_thr']:6.1%}     {d['false_alarm_at_thr']:6.1%}")
+        ns = ret["n_sentences"]
         part.key.append(f"B. retrieval: {ret['valid']} valid samples (of {ret['scanned_with_conflict_span']} with a "
                         "conflict span and >= 10 source sentences)")
+        part.key.append(f"   sentences per passage: median {ns['median']:.0f}, mean {ns['mean']:.1f}, "
+                        f"IQR {ns['p25']:.0f}-{ns['p75']:.0f}, range {ns['min']}-{ns['max']}")
         for n in EMBEDDERS:
             part.key.append(f"   {n:9s} MRR {ret['mrr'][n]:.3f} | " + "  ".join(
                 f"R@{k} {v:.1%}" for k, v in ret["recall"][n].items()))
-        part.key.append("C. NLI examples (label, p(contradiction)):")
-        for e in ex:
-            part.key.append(f"   {e['case']:22s} {e['variant']:20s} {e['label']:13s} {e['contradiction']:.2f}")
+        part.key.append("   random    (k/n)     | " + "  ".join(
+            f"R@{k} {v:.1%}" for k, v in ret["random_recall"].items()))
+        if "examples" in tests:
+            part.key.append("C. NLI examples (label, p(contradiction)):")
+            for e in ex:
+                part.key.append(f"   {e['case']:22s} {e['variant']:20s} {e['label']:13s} {e['contradiction']:.2f}")
         part.claude.append(json.dumps({"detection": det, "retrieval": {k: v for k, v in ret.items()}}))
