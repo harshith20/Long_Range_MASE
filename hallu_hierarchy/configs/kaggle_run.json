@@ -9,7 +9,8 @@
     "entropy",
     "paraphrase",
     "disambig",
-    "m7"
+    "m7",
+    "edge_mase"
   ],
   "cpu_stages": [
     "data",

@@ -27,6 +27,7 @@ STAGES = {
     "probes": "hallu_hierarchy.probes.stage",
     "classifier": "hallu_hierarchy.classifier.stage",
     "m7": "hallu_hierarchy.m7_synthetic.stage",  # M7: synthetic corpus -> train from scratch -> evaluate
+    "edge_mase": "hallu_hierarchy.edge_mase.stage",  # pre-thesis Edge-MASE re-evaluation (NLI on GPU)
 }
 ALIASES = {"generate": "generation"}
 

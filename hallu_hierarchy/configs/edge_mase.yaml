@@ -1,0 +1,14 @@
+# Edge-MASE re-evaluation (pre-thesis long-range NLI detector) with a sound protocol; see edge_mase/stage.py
+run_name: edge_mase_reeval
+seed: 0
+milestone: pre-thesis (Edge-MASE)
+model:
+  id: roberta-large-mnli + all-MiniLM-L6-v2 / bge-small-en-v1.5
+data:
+  dataset: HaluEval summarization + halueval-llm-spans
+edge_mase:
+  n_docs: 1000
+  max_retrieval: 2500
+  k: 2
+  threshold: 0.40
+  time_limit_min: 90
