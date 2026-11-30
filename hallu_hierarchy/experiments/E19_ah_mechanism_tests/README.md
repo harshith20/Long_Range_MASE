@@ -14,7 +14,7 @@ transferable "this answer is wrong for this subject" signal? What makes an AH (a
 | 1. correctness probe closed → open | correct vs wrong 0.828 (in-group 0.896) · **FA vs AH 0.593** (in-group 0.746) |
 | 1. correctness probe open → closed | correct vs wrong 0.770 (in-group 0.892) · FA vs AH 0.743 (in-group 0.862) |
 | 4. probe trained directly on FA vs AH (SLT, layers 20–28) | **0.824** (pooled 0.887; open 0.796, closed 0.908; father 0.65, place of birth 0.70) |
-| 4. … same answer string (FA and AH with identical answers) | **0.545** (correctness probe: 0.61) |
+| 4. … same answer string (FA and AH with identical answers) | **0.545** (correctness probe: 0.61); pair-weighted within (relation, pred_norm) groups: 101 groups, 1,073 answers (752 FA / 321 AH), 4,089 pairs; top 5 closed-set groups (genre rock/pop/sci-fi, religion christianity, sport football) = 64% of pairs (checked 2026-11-30) |
 | 2. gold-answer mentions on the subject page (median) | FA 11 · AH 5 · UH 5 → FA vs AH 0.686, FA vs UH 0.731 |
 | 2. AH answer mentioned more often than the gold | 38% of AH (open 38%, closed 39%) |
 | 3. answer is a valid value of the asked relation | FA 93% · AH 47% · UH 36% |
