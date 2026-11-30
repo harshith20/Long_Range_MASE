@@ -303,11 +303,47 @@ def run(cfg: dict[str, Any], part: Any = None) -> None:
         pd.DataFrame(rows).to_csv(out / "detection_scores.csv", index=False)
     t_det = time.time() - t0 - t_ex
 
-    ret = test_retrieval(nli, embs, c["max_retrieval"], seed, 60 * c["time_limit_min"])
+    ret = test_retrieval(nli, embs, c["max_retrieval"], seed, 60 * c["time_limit_min"]) if "retrieval" in tests else {}
     t_ret = time.time() - t0 - t_ex - t_det
-    summary = {"config": c, "device": str(device), "detection": det, "retrieval": ret,
-               "seconds": {"examples": t_ex, "detection": t_det, "retrieval": t_ret}}
+
+    inj = {}
+    if "injection" in tests:
+        import pandas as pd
+        from .injection import DISTANCES, METHODS, test_injection
+        irows, inj, review = test_injection(nli, embs["MiniLM"], split_sentences, c.get("n_people", 300),
+                                            c.get("max_sents", 16), seed)
+        pd.DataFrame(irows).to_csv(out / "injection_scores.csv", index=False)
+        pd.DataFrame(review).to_csv(out / "natural_alarms_review.csv", index=False)
+    t_inj = time.time() - t0 - t_ex - t_det - t_ret
+    summary = {"config": c, "device": str(device), "detection": det, "retrieval": ret, "injection": inj,
+               "seconds": {"examples": t_ex, "detection": t_det, "retrieval": t_ret, "injection": t_inj}}
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+
+    if part is not None and "injection" in tests and "retrieval" not in tests:
+        part.n = inj.get("items_valid", 0)
+        part.hard(inj.get("items_valid", 0) >= 50, f"test D: {inj.get('items_valid', 0)} valid items "
+                  f"(of {inj.get('bios_usable', 0)} usable biographies, {inj.get('people', 0)} people)")
+        part.key.append(f"device {device} | test D injection {t_inj / 60:.1f} min | {inj['n_pairs']:,} NLI pairs")
+        part.key.append(f"D. inserted sentence: consistent paraphrase (negative) vs contradiction (positive); "
+                        f"{inj['items_valid']} items x 3 variants; distances {DISTANCES}")
+        for pos in ("contra", "contra_para"):
+            b = inj[pos]
+            part.key.append(f"   positive = {pos}:   {'method':9s} AUROC  recall@5%FPR  by distance d=" +
+                            "/".join(map(str, DISTANCES)) + "   recall@0.40  false-alarm@0.40")
+            for m in METHODS:
+                r = b[m]
+                part.key.append(f"      {m:9s} {r['auroc']:.3f}  {r['recall_fpr5']:6.1%}       " +
+                                " / ".join(f"{r['recall_fpr5_by_d'][d]:.0%}" for d in DISTANCES) +
+                                f"        {r['recall_at_0.40']:6.1%}      {r['false_alarm_at_0.40']:6.1%}")
+            part.key.append("      source sentence retrieved, top-2 by d: " + " / ".join(
+                f"{b['hit_2_by_d'][d]:.0%}" for d in DISTANCES) + " | top-5: " + " / ".join(
+                f"{b['hit_5_by_d'][d]:.0%}" for d in DISTANCES))
+        nat = inj["natural"]
+        part.key.append(f"   natural rate (unmodified biographies, top-2): alarm@0.40 {nat['alarm_at_0.40']:.1%}, "
+                        f"alarm@0.90 {nat['alarm_at_0.90']:.1%} of {nat['texts']} texts "
+                        "(top 25 in natural_alarms_review.csv)")
+        part.claude.append(json.dumps(inj))
+        return
 
     if part is not None:
         part.n = ret["valid"]

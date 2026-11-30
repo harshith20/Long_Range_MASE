@@ -4,6 +4,24 @@ import numpy as np
 from hallu_hierarchy.edge_mase.stage import entropy3, random_recall, split_sentences, summary_scores, topk_previous
 
 
+def test_injection_helpers():
+    from hallu_hierarchy.edge_mase.injection import (choose_source, clean_line, fact_tokens, insert_at,
+                                                     valid_contra, valid_para)
+    assert fact_tokens("Gandhi was born in Porbandar in 1869.") == {"Porbandar", "1869"}
+    sents = ["He was a lawyer.", "Gandhi was born in Porbandar in 1869.", "c", "d"]
+    assert choose_source(sents) == 1
+    text, j = insert_at(sents, 1, 1, "X")
+    assert j == 2 and text[2] == "X" and text[1] == sents[1]
+    text, j = insert_at(sents, 1, 3, "X")
+    assert j == 4 and text[-1] == "X"
+    src = "Gandhi was born in Porbandar in 1869."
+    assert valid_contra(src, "Gandhi was born in Rajkot in 1869.")
+    assert not valid_contra(src, src)
+    assert valid_para(src, "In 1869, Porbandar saw the birth of Gandhi.")
+    assert not valid_para(src, "Gandhi was born in Porbandar in 1870.")
+    assert clean_line('Rewritten sentence: "Gandhi was born in Rajkot."\nmore') == "Gandhi was born in Rajkot."
+
+
 def test_random_recall():
     r = random_recall(np.array([10, 20]), [1, 5, 10, 20])
     assert abs(r[1] - (0.1 + 0.05) / 2) < 1e-9

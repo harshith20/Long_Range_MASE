@@ -1,0 +1,12 @@
+# E25: controlled long-range contradiction benchmark on real Qwen2.5-3B biographies (edge_mase/injection.py)
+run_name: edge_mase_injection
+seed: 0
+milestone: pre-thesis (Edge-MASE)
+model:
+  id: Qwen2.5-3B-Instruct (text) + roberta-large-mnli + all-MiniLM-L6-v2
+data:
+  dataset: PopQA place-of-birth subjects (biographies generated)
+edge_mase:
+  tests: [injection]
+  n_people: 300
+  max_sents: 16
