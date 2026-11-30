@@ -312,6 +312,7 @@ def run(cfg: dict[str, Any], part: Any = None) -> None:
         from .injection import DISTANCES, METHODS, test_injection
         irows, inj, review = test_injection(nli, embs["MiniLM"], split_sentences, c.get("n_people", 300),
                                             c.get("max_sents", 16), seed)
+        pd.DataFrame(inj.pop("_bio_log")).to_csv(out / "biographies.csv", index=False)
         pd.DataFrame(irows).to_csv(out / "injection_scores.csv", index=False)
         pd.DataFrame(review).to_csv(out / "natural_alarms_review.csv", index=False)
     t_inj = time.time() - t0 - t_ex - t_det - t_ret
@@ -324,6 +325,8 @@ def run(cfg: dict[str, Any], part: Any = None) -> None:
         part.hard(inj.get("items_valid", 0) >= 50, f"test D: {inj.get('items_valid', 0)} valid items "
                   f"(of {inj.get('bios_usable', 0)} usable biographies, {inj.get('people', 0)} people)")
         part.key.append(f"device {device} | test D injection {t_inj / 60:.1f} min | {inj['n_pairs']:,} NLI pairs")
+        part.key.append(f"   biographies: median {inj['bio_sentences_median']:.0f} sentences | rejected {inj['rejected']} | "
+                        f"rewrites rejected {inj['rewrite_rejected']} | items per distance {inj['distance_counts']}")
         part.key.append(f"D. inserted sentence: consistent paraphrase (negative) vs contradiction (positive); "
                         f"{inj['items_valid']} items x 3 variants; distances {DISTANCES}")
         for pos in ("contra", "contra_para"):

@@ -22,6 +22,15 @@ def test_injection_helpers():
     assert clean_line('Rewritten sentence: "Gandhi was born in Rajkot."\nmore') == "Gandhi was born in Rajkot."
 
 
+def test_pick_distance():
+    from hallu_hierarchy.edge_mase.injection import pick_distance
+    assert pick_distance(0, 1, 12) == 1           # cycle: k=0 -> d=1
+    assert pick_distance(3, 1, 12) == 10          # k=3 -> d=10 fits (1 + 10 <= 12)
+    assert pick_distance(3, 3, 10) == 6           # d=10 does not fit, largest that fits
+    assert pick_distance(0, None, 12) is None
+    assert pick_distance(0, 3, 3) is None         # not even d=1 fits
+
+
 def test_random_recall():
     r = random_recall(np.array([10, 20]), [1, 5, 10, 20])
     assert abs(r[1] - (0.1 + 0.05) / 2) < 1e-9

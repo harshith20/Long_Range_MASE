@@ -31,8 +31,9 @@ DISTANCES = [1, 3, 6, 10]
 VARIANTS = ["consistent", "contra", "contra_para"]
 METHODS = ["adjacent", "topk2", "topk5", "allpairs"]
 
-BIO_PROMPT = ("Write a factual biography of {name} in about 12 sentences. "
+BIO_PROMPT = ("Write a factual biography of {name} in about 15 sentences. "
               "Use plain sentences only: no lists, no headings.")
+MIN_SENTS = 8
 CONTRA_PROMPT = ("Rewrite the sentence so that it is about the same person but states a different, incorrect fact: "
                  "change exactly one name, place, date or number. Output only the rewritten sentence.\n"
                  "Sentence: {s}")
@@ -59,6 +60,18 @@ def insert_at(sents: list[str], i: int, d: int, new: str) -> tuple[list[str], in
     """Insert `new` so that it is the d-th sentence after s_i (d = 1: right after s_i). Returns text, its index."""
     j = i + d
     return sents[:j] + [new] + sents[j:], j
+
+
+def pick_distance(k: int, i: int | None, n: int) -> int | None:
+    """Distance for item k: cycle through DISTANCES (balanced design); if it does not fit in the text, take the
+    largest one that fits. None if not even d = 1 fits."""
+    if i is None:
+        return None
+    d = DISTANCES[k % len(DISTANCES)]
+    if i + d <= n:
+        return d
+    fits = [x for x in DISTANCES if i + x <= n]
+    return max(fits) if fits else None
 
 
 def valid_contra(src: str, contra: str) -> bool:
@@ -122,26 +135,34 @@ def test_injection(nli, emb, split_sentences, n_people: int, max_sents: int, see
     from sklearn.metrics import roc_auc_score
     gen = Generator(nli.device)
     names = popqa_people(n_people, seed)
-    bios = gen([BIO_PROMPT.format(name=n) for n in names], max_new=450)
-    items = []
+    bios = gen([BIO_PROMPT.format(name=n) for n in names], max_new=600)
+    items, bio_log = [], []
     for k, (name, bio) in enumerate(zip(names, bios)):
         sents = [s for s in split_sentences(bio.replace("\n", " ")) if len(s.split()) >= 3][:max_sents]
         i = choose_source(sents)
-        d = DISTANCES[k % len(DISTANCES)]
-        if i is None or len(sents) < 10 or i + d > len(sents):
-            continue
-        items.append({"name": name, "sents": sents, "i": i, "d": d})
+        d = pick_distance(k, i, len(sents))
+        reason = ("too_short" if len(sents) < MIN_SENTS else "no_fact_sentence" if i is None
+                  else "no_distance_fits" if d is None else "ok")
+        bio_log.append({"name": name, "n_sent": len(sents), "reason": reason, "bio": bio})
+        if reason == "ok":
+            items.append({"name": name, "sents": sents, "i": i, "d": d})
     contra = [clean_line(t) for t in gen([CONTRA_PROMPT.format(s=it["sents"][it["i"]]) for it in items], max_new=80)]
     para = [clean_line(t) for t in gen([PARA_PROMPT.format(s=it["sents"][it["i"]]) for it in items], max_new=80)]
     cpara = [clean_line(t) for t in gen([PARA_PROMPT.format(s=c) for c in contra], max_new=80)]
     gen.free()
-    stats = {"people": len(names), "bios_usable": len(items)}
+    from collections import Counter
+    ns = [b["n_sent"] for b in bio_log]
+    stats = {"people": len(names), "bios_usable": len(items),
+             "bio_sentences_median": float(np.median(ns)) if ns else 0.0,
+             "rejected": dict(Counter(b["reason"] for b in bio_log)),
+             "distance_counts": dict(Counter(it["d"] for it in items))}
     kept = []
     for it, c, p, cp in zip(items, contra, para, cpara):
         src = it["sents"][it["i"]]
         if valid_contra(src, c) and valid_para(src, p) and valid_contra(src, cp):
             kept.append({**it, "consistent": p, "contra": c, "contra_para": cp})
     stats["items_valid"] = len(kept)
+    stats["rewrite_rejected"] = len(items) - len(kept)
 
     rows, pairs, where = [], [], []
     for ii, it in enumerate(kept):
@@ -212,4 +233,5 @@ def test_injection(nli, emb, split_sentences, n_people: int, max_sents: int, see
     top = sorted(best.items(), key=lambda kv: -kv[1][0])[:25]
     review = [{"name": kept[ii]["name"], "p_contradiction": c, "premise": nat_pairs[k][0], "sentence": nat_pairs[k][1]}
               for ii, (c, k) in top]
+    summ["_bio_log"] = bio_log  # popped by the stage and saved as a file (not printed)
     return rows, summ, review
