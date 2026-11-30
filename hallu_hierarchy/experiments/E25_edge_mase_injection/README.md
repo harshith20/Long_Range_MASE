@@ -45,6 +45,14 @@ consistent paraphrase). Natural rate (unmodified biographies, top-2): 25.1% of t
   self-contradictions by Qwen (Ko Wen-je loses then wins the presidency; Labuschagne plays for Queensland and
   South Africa); most are NLI errors on temporal sequences (professor at Halle, later at Greifswald).
 - Small n at d = 10 (17 positives); texts stayed short (median 8 sentences, asked for ~15).
+- **Label noise (spot check after the run, no manual review):** in ~101/211 contradictions the rewrite also changed
+  the person's name (Carlos Nieto → Carlos Lopez), i.e. arguably a different person; most top-2 misses are such
+  items, where NLI is right. 13 "consistent" paraphrases replaced "born" by "conceived" (meaning changed) and
+  account for most top-2 false alarms. Without name-change items: top-2 AUROC 0.998, adjacent 0.741.
+- Only the inserted sentence is scored, and the 5%-FPR threshold is set on the same negatives: optimistic.
+- "Adjacent" = MASE's paragraph-level adjacent NLI only, not the full MASE.
+- **Honest reading:** the mechanism works for explicit, lexically close long-range contradictions; the AUROC is an
+  upper bound, not a real-world rate. Report the distance curve, not 0.99, as the headline.
 
 ## Next steps
 1. Slide / report: add the distance curve (adjacent vs top-2) as the positive Edge-MASE result, with the two
