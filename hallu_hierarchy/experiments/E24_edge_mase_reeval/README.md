@@ -60,3 +60,16 @@ This reproduces the earlier 42.5% / 36.6%.
 
 ## Next steps
 None planned. Edge-MASE stays as motivation in the thesis (chapter 1), reported with these corrected numbers.
+
+## Follow-up: random baseline for retrieval (kernel v18, commit 87952f3, PASS, 8 min)
+Report `reports/2026-11-30_edge_mase_retrieval_edge_mase_v18.md`. Same 2,466 passages (seed 0).
+Passages have a median of 32 sentences (IQR 22–46, range 10–133). Random recall@k = mean(k/n):
+
+| k | 1 | 2 | 5 | 10 |
+|---|---|---|---|---|
+| MiniLM | 12.8% | 22.9% | 42.1% | 63.9% |
+| BGE-small | 10.3% | 18.3% | 36.2% | 58.5% |
+| random | 3.5% | 7.1% | 17.7% | 35.5% |
+
+Retrieval is 1.8–3.6× better than random, but at Edge-MASE's k = 2 the contradicting sentence is missed 77% of
+the time.
