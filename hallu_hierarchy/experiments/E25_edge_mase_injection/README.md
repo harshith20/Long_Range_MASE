@@ -50,7 +50,8 @@ consistent paraphrase). Natural rate (unmodified biographies, top-2): 25.1% of t
   items, where NLI is right. 13 "consistent" paraphrases replaced "born" by "conceived" (meaning changed) and
   account for most top-2 false alarms. Without name-change items: top-2 AUROC 0.998, adjacent 0.741.
 - Only the inserted sentence is scored, and the 5%-FPR threshold is set on the same negatives: optimistic.
-- "Adjacent" = MASE's paragraph-level adjacent NLI only, not the full MASE.
+- "Adjacent" = NLI on neighbouring sentences: an NLI analogue of MASE's paragraph level, which actually uses a
+  discourse-relation classifier (PDTB) plus a diversity term (checked in the paper, 2026-12-02). Not the full MASE.
 - **Honest reading:** the mechanism works for explicit, lexically close long-range contradictions; the AUROC is an
   upper bound, not a real-world rate. Report the distance curve, not 0.99, as the headline.
 
