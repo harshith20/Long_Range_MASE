@@ -205,6 +205,7 @@ def test_retrieval(nli: NLI, embs: dict[str, Embedder], max_valid: int, seed: in
     mrr = {n: 0.0 for n in embs}
     valid = scanned = 0
     n_sent: list[int] = []  # sentences each valid passage offers to the index
+    prev_dist: list[int] = []  # position of the evidence counted back from the end of the article
     t0 = time.time()
     for row in ds:
         if valid >= max_valid or time.time() - t0 > time_limit_s:
@@ -236,6 +237,8 @@ def test_retrieval(nli: NLI, embs: dict[str, Embedder], max_valid: int, seed: in
         true_idx = cand[int(p.argmax())]
         valid += 1
         n_sent.append(len(src))
+        # MASE-style window: the summary follows the article, so a neighbour-only check sees the last k sentences
+        prev_dist.append(len(src) - true_idx)  # 1 = the evidence is the last article sentence
         for name, emb in embs.items():
             e = emb(src + [lie])
             order = np.argsort(-(e[:-1] @ e[-1]), kind="stable")[:10].tolist()
@@ -245,7 +248,11 @@ def test_retrieval(nli: NLI, embs: dict[str, Embedder], max_valid: int, seed: in
                 for k in ks:
                     hits[name][k] += r <= k
     ns = np.array(n_sent if n_sent else [1])
-    return {"valid": valid, "scanned_with_conflict_span": scanned,
+    pd_ = np.array(prev_dist if prev_dist else [1])
+    return {"previous_recall": {k: float(np.mean(pd_ <= k)) for k in ks},
+            "evidence_from_end": {"median": float(np.median(pd_)), "p25": float(np.percentile(pd_, 25)),
+                                  "p75": float(np.percentile(pd_, 75))},
+            "valid": valid, "scanned_with_conflict_span": scanned,
             "stopped_by_time": time.time() - t0 > time_limit_s,
             "recall": {n: {k: hits[n][k] / max(valid, 1) for k in ks} for n in embs},
             "mrr": {n: mrr[n] / max(valid, 1) for n in embs},
@@ -374,6 +381,12 @@ def run(cfg: dict[str, Any], part: Any = None) -> None:
                 f"R@{k} {v:.1%}" for k, v in ret["recall"][n].items()))
         part.key.append("   random    (k/n)     | " + "  ".join(
             f"R@{k} {v:.1%}" for k, v in ret["random_recall"].items()))
+        if "previous_recall" in ret:
+            part.key.append("   previous k (MASE)   | " + "  ".join(
+                f"R@{k} {v:.1%}" for k, v in ret["previous_recall"].items()))
+            e = ret["evidence_from_end"]
+            part.key.append(f"   evidence position from the end of the article: median {e['median']:.0f}, "
+                            f"IQR {e['p25']:.0f}-{e['p75']:.0f}")
         if "examples" in tests:
             part.key.append("C. NLI examples (label, p(contradiction)):")
             for e in ex:
